@@ -55,7 +55,7 @@
   // 3. Application State
   const state = {
     opMode: 'live', // 'live' | 'mimic' | 'simulation'
-    sensorDriverMode: 'Simulated', // 'Simulated' | 'DirectLan'
+    sensorDriverMode: 'DirectLan', // 'DirectLan' | 'Simulated'
     nativeDllPresent: false,
     headModel: 'LJ-S640',
     partKey: 'large_plate',
@@ -253,18 +253,20 @@
   }
 
   function updateSensorDriverUI() {
-    const isSim = state.sensorDriverMode.toLowerCase() !== 'directlan';
-    el.sensorDriverSelect.value = isSim ? 'Simulated' : 'DirectLan';
-    el.sensorDriverBadge.textContent = isSim ? 'SIMULATED' : 'DIRECT LAN';
-    el.sensorDriverBadge.className = isSim
-      ? 'px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#2e2612] text-amber-300 border border-[#614a16]'
-      : 'px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#0e2d22] text-emerald-300 border border-[#146c43]';
-    el.livePanelModeTag.textContent = isSim ? 'SIMULATED' : 'DIRECT LAN';
-    el.livePanelModeTag.className = isSim
-      ? 'text-[10px] font-mono text-amber-400'
-      : 'text-[10px] font-mono text-emerald-400';
-    el.nativeDllStatus.textContent = state.nativeDllPresent ? 'LJS8_IF.dll OK' : 'Not Found (Sim OK)';
-    el.nativeDllStatus.className = state.nativeDllPresent ? 'text-emerald-400' : 'text-amber-300';
+    const isDirect = state.sensorDriverMode.toLowerCase() === 'directlan';
+    el.sensorDriverSelect.value = isDirect ? 'DirectLan' : 'Simulated';
+    el.sensorDriverBadge.textContent = isDirect ? 'DIRECT LAN' : 'SIMULATED';
+    el.sensorDriverBadge.className = isDirect
+      ? 'px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#0e2d22] text-emerald-300 border border-[#146c43]'
+      : 'px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#2e2612] text-amber-300 border border-[#614a16]';
+    el.livePanelModeTag.textContent = isDirect ? 'DIRECT LAN' : 'SIMULATED';
+    el.livePanelModeTag.className = isDirect
+      ? 'text-[10px] font-mono text-emerald-400'
+      : 'text-[10px] font-mono text-amber-400';
+    el.nativeDllStatus.textContent = state.nativeDllPresent ? 'LJS8_IF.dll OK' : 'LJS8_IF.dll Missing';
+    el.nativeDllStatus.className = state.nativeDllPresent
+      ? 'text-emerald-400'
+      : isDirect ? 'text-rose-400' : 'text-amber-300';
   }
 
   function getActiveCadRef() {
@@ -1128,7 +1130,7 @@
       const res = await fetch(`${getBridgeUrl()}/api/ljs/status`, { cache: 'no-store' });
       if (!res.ok) return;
       const st = await res.json();
-      state.sensorDriverMode = st.sensorMode || 'Simulated';
+      state.sensorDriverMode = st.sensorMode || 'DirectLan';
       state.nativeDllPresent = Boolean(st.nativeDllPresent);
       updateSensorDriverUI();
       if (st.hardware) {
@@ -1325,6 +1327,10 @@
     el.panelModeMimic.classList.toggle('hidden', mode !== 'mimic');
     el.panelModeSimulation.classList.toggle('hidden', mode !== 'simulation');
     el.metrologySourceTag.textContent = `${mode.toUpperCase()} MODE`;
+
+    if (mode === 'live' && state.sensorDriverMode.toLowerCase() !== 'directlan') {
+      switchSensorDriverMode('DirectLan');
+    }
 
     updateSpecReadouts();
     updateCadOverlayIndicators();

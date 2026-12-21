@@ -45,7 +45,7 @@
           <div class="flex items-center gap-2">
             <h1 class="text-[13px] font-semibold tracking-tight text-slate-100">RiTAB LJ-S8000 Inspection Station</h1>
             <span class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#1c232e] text-slate-300 border border-[#2f3949]">.NET 8</span>
-            <span id="sensorDriverBadge" class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#2e2612] text-amber-300 border border-[#614a16]">SIMULATED</span>
+            <span id="sensorDriverBadge" class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#0e2d22] text-emerald-300 border border-[#146c43]">DIRECT LAN</span>
           </div>
           <p class="text-[10px] text-slate-400 font-mono">KEYENCE Direct-LAN · 1000BASE-T · ASP.NET Core Bridge</p>
         </div>
@@ -55,9 +55,9 @@
       <div class="flex flex-wrap items-center gap-1.5">
         <div class="flex items-center bg-[#0b0e14] border border-[#2c3545] rounded px-2 py-1">
           <span class="text-[10px] font-mono text-slate-400 mr-1.5">DRIVER</span>
-          <select id="sensorDriverSelect" class="bg-transparent text-[11px] font-mono font-medium text-slate-100 focus:outline-none cursor-pointer" title="Switch between software simulator and LJS8_IF.dll Direct LAN driver">
+          <select id="sensorDriverSelect" class="bg-transparent text-[11px] font-mono font-medium text-slate-100 focus:outline-none cursor-pointer" title="Switch between real LJS8_IF.dll Direct LAN driver and software simulator">
+            <option value="DirectLan" selected class="bg-[#131820] text-white">DirectLan (DLL)</option>
             <option value="Simulated" class="bg-[#131820] text-white">Simulated</option>
-            <option value="DirectLan" class="bg-[#131820] text-white">DirectLan (DLL)</option>
           </select>
         </div>
 
@@ -171,7 +171,7 @@
       <div id="panelModeLive" class="panel-card overflow-hidden">
         <div class="panel-header px-3 py-2 flex items-center justify-between">
           <h2 class="text-[11px] font-semibold uppercase tracking-wide text-slate-200">Live Acquisition</h2>
-          <span id="livePanelModeTag" class="text-[10px] font-mono text-amber-400">SIMULATED</span>
+          <span id="livePanelModeTag" class="text-[10px] font-mono text-emerald-400">DIRECT LAN</span>
         </div>
         <div class="p-3 space-y-3">
           <div class="bg-[#0b0e14] border border-[#242c38] rounded p-2 text-[10px] font-mono space-y-1 text-slate-400">

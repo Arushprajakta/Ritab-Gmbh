@@ -87,7 +87,7 @@ Then open **http://localhost:5080** in your browser.
 {
   "Urls": "http://localhost:5080",
   "Sensor": {
-    "Mode": "Simulated"
+    "Mode": "DirectLan"
   },
   "Archive": {
     "RootPath": "C:\\RiTAB\\Scans"

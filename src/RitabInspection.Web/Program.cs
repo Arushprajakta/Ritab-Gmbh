@@ -7,7 +7,7 @@ using RitabInspection.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var initialSensorMode = builder.Configuration["Sensor:Mode"] ?? "Simulated";
+var initialSensorMode = builder.Configuration["Sensor:Mode"] ?? "DirectLan";
 var archiveRoot = builder.Configuration["Archive:RootPath"] ?? @"C:\RiTAB\Scans";
 
 builder.Services.AddCors(options =>

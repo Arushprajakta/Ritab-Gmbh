@@ -18,7 +18,7 @@ public sealed class SensorServiceRouter : IDisposable
     public SensorServiceRouter(
         SimulatedKeyenceSensorService simulated,
         KeyenceLjSDirectLanService directLan,
-        string? initialMode = "Simulated")
+        string? initialMode = "DirectLan")
     {
         _simulated = simulated;
         _directLan = directLan;
@@ -73,9 +73,9 @@ public sealed class SensorServiceRouter : IDisposable
     }
 
     private IKeyenceSensorService Resolve(string? modeName) =>
-        string.Equals(modeName?.Trim(), "DirectLan", StringComparison.OrdinalIgnoreCase)
-            ? _directLan
-            : _simulated;
+        string.Equals(modeName?.Trim(), "Simulated", StringComparison.OrdinalIgnoreCase)
+            ? _simulated
+            : _directLan;
 
     public void Dispose() => _directLan.Dispose();
 }

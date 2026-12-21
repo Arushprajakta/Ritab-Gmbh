@@ -56,8 +56,8 @@
         </Grid.ColumnDefinitions>
 
         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-          <Border x:Name="StatusModeBadge" Background="#D97706" CornerRadius="2" Padding="6,1" Margin="0,0,10,0">
-            <TextBlock x:Name="StatusModeText" Text="SIMULATED" Foreground="White" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
+          <Border x:Name="StatusModeBadge" Background="#059669" CornerRadius="2" Padding="6,1" Margin="0,0,10,0">
+            <TextBlock x:Name="StatusModeText" Text="DIRECT LAN" Foreground="White" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
           </Border>
           <TextBlock x:Name="StatusHeadText" Text="HEAD: LJ-S640" Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11" Margin="0,0,14,0" VerticalAlignment="Center" />
           <TextBlock x:Name="StatusConnText" Text="SENSOR: offline" Foreground="#94A3B8" FontFamily="Consolas" FontSize="11" Margin="0,0,14,0" VerticalAlignment="Center" />

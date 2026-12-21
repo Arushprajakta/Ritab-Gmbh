@@ -109,7 +109,7 @@ public partial class MainWindow : Window
         StatusConnText.Foreground = new SolidColorBrush(
             st.Hardware.Connected ? Color.FromRgb(0x34, 0xD3, 0x99) : Color.FromRgb(0x94, 0xA3, 0xB8));
 
-        StatusDllText.Text = st.NativeDllPresent ? "DLL: LJS8_IF.dll OK" : "DLL: absent (Sim OK)";
+        StatusDllText.Text = st.NativeDllPresent ? "DLL: LJS8_IF.dll OK" : "DLL: LJS8_IF.dll missing";
     }
 
     private async Task ClickDomButtonAsync(string elementId)
