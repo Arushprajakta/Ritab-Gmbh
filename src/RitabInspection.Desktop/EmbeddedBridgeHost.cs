@@ -12,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using RitabInspection.Core.Contracts;
 using RitabInspection.Core.Hardware;
 using RitabInspection.Core.Models;
 using RitabInspection.Core.Services;
@@ -56,6 +57,11 @@ public sealed class EmbeddedBridgeHost : IAsyncDisposable
 
         var initialSensorMode = builder.Configuration["Sensor:Mode"] ?? "DirectLan";
         var archiveRoot = builder.Configuration["Archive:RootPath"] ?? @"C:\RiTAB\Scans";
+        var cadBaseDir = builder.Configuration["Cad:BaseDir"] ?? @"C:\RiTAB\Inspection";
+        var openScadPath = builder.Configuration["Cad:OpenScadPath"];
+        var freeCadCmdPath = builder.Configuration["Cad:FreeCadCmdPath"];
+        var dropFolder = builder.Configuration["DropWatcher:Folder"] ?? @"C:\RiTAB\DropIn";
+        var dropUnit = UnitConverter.ParseUnit(builder.Configuration["DropWatcher:InputUnit"], LengthUnit.Millimeters);
 
         builder.Services.AddCors(options =>
         {
@@ -68,6 +74,17 @@ public sealed class EmbeddedBridgeHost : IAsyncDisposable
         builder.Services.AddSingleton(new ReportArchiveService(archiveRoot));
         builder.Services.AddSingleton<CadParserService>();
         builder.Services.AddSingleton<MetrologyEvaluatorService>();
+        builder.Services.AddSingleton(sp => new MultiJobCadManager(
+            sp.GetRequiredService<CadParserService>(),
+            cadBaseDir,
+            openScadPath,
+            freeCadCmdPath));
+        builder.Services.AddSingleton<PointCloudInspectionEngine>();
+        builder.Services.AddSingleton(sp => new DropWatcherCoordinator(
+            sp.GetRequiredService<PointCloudInspectionEngine>(),
+            sp.GetRequiredService<MultiJobCadManager>(),
+            dropFolder,
+            dropUnit));
         builder.Services.AddSingleton<SimulatedKeyenceSensorService>();
         builder.Services.AddSingleton<KeyenceLjSDirectLanService>();
         builder.Services.AddSingleton(sp => new SensorServiceRouter(
@@ -77,6 +94,9 @@ public sealed class EmbeddedBridgeHost : IAsyncDisposable
         builder.Services.AddSingleton<DesktopTelemetryHub>();
 
         var app = builder.Build();
+        var dropWatcher = app.Services.GetRequiredService<DropWatcherCoordinator>();
+        var wsHub = app.Services.GetRequiredService<DesktopTelemetryHub>();
+        dropWatcher.FrameIngested += async frame => await wsHub.BroadcastAsync(frame);
         app.UseCors();
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 
@@ -189,12 +209,30 @@ public sealed class EmbeddedBridgeHost : IAsyncDisposable
         app.MapGet("/api/ljs/frame/latest", (SensorServiceRouter router) =>
             router.Active.LatestFrame is { } frame ? Results.Ok(frame) : Results.NoContent());
 
-        app.MapPost("/api/cad/parse", async (HttpRequest httpRequest, CadParserService parser, CancellationToken ct) =>
+        app.MapGet("/api/capabilities", (MultiJobCadManager cad, DropWatcherCoordinator drop) => Results.Ok(new
+        {
+            openScadAvailable = cad.OpenScadAvailable,
+            openScadPath = cad.OpenScadPath,
+            freeCadAvailable = cad.FreeCadAvailable,
+            freeCadCmdPath = cad.FreeCadCmdPath,
+            nativeKeyenceDllPresent = KeyenceLjsNativeMethods.IsNativeDllAvailable(),
+            cadCacheDir = cad.CacheDir,
+            supportedCadFormats = new[] { ".stl", ".obj", ".3mf", ".off", ".dxf", ".gltf", ".glb", ".ply", ".xyz", ".asc", ".pts", ".scad", ".step", ".stp", ".iges", ".igs", ".brep", ".json" },
+            supportedScanFormats = new[] { ".ply", ".xyz", ".asc", ".pts", ".csv", ".stl", ".obj", ".3mf", ".off", ".png", ".jpg", ".bmp", ".json" },
+            dropWatcher = drop.GetStatus()
+        }));
+
+        app.MapGet("/api/cad/jobs", (MultiJobCadManager cad) =>
+            Results.Ok(cad.GetAllBindings()));
+
+        app.MapPost("/api/cad/parse", async (HttpRequest httpRequest, MultiJobCadManager cadManager, CancellationToken ct) =>
         {
             string fileName;
-            long fileSizeBytes;
-            string text;
+            byte[] bytes;
             string? fallbackPresetKey = "large_plate";
+            string? jobId = null;
+            string? revision = null;
+            var unit = LengthUnit.Millimeters;
 
             if (httpRequest.HasFormContentType)
             {
@@ -206,10 +244,14 @@ public sealed class EmbeddedBridgeHost : IAsyncDisposable
                 }
 
                 fileName = file.FileName;
-                fileSizeBytes = file.Length;
                 fallbackPresetKey = form["partPresetKey"].FirstOrDefault() ?? "large_plate";
-                using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8);
-                text = await reader.ReadToEndAsync(ct);
+                jobId = form["jobId"].FirstOrDefault();
+                revision = form["revision"].FirstOrDefault();
+                unit = UnitConverter.ParseUnit(form["declaredUnit"].FirstOrDefault(), LengthUnit.Millimeters);
+
+                using var ms = new MemoryStream();
+                await file.CopyToAsync(ms, ct);
+                bytes = ms.ToArray();
             }
             else
             {
@@ -220,12 +262,94 @@ public sealed class EmbeddedBridgeHost : IAsyncDisposable
                 }
 
                 fileName = body.FileName;
-                text = body.Content ?? string.Empty;
-                fileSizeBytes = Encoding.UTF8.GetByteCount(text);
+                bytes = Encoding.UTF8.GetBytes(body.Content ?? string.Empty);
                 fallbackPresetKey = body.PartPresetKey ?? "large_plate";
+                jobId = body.JobId;
+                revision = body.Revision;
+                unit = UnitConverter.ParseUnit(body.DeclaredUnit, LengthUnit.Millimeters);
             }
 
-            return Results.Ok(parser.ParseCadContent(fileName, fileSizeBytes, text, fallbackPresetKey));
+            try
+            {
+                var cad = await cadManager.LoadFromBytesAsync(fileName, bytes, jobId, revision, unit, fallbackPresetKey, ct);
+                return Results.Ok(cad);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or NotSupportedException)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapPost("/api/product/parse-scan", async (
+            HttpRequest httpRequest,
+            PointCloudInspectionEngine engine,
+            CancellationToken ct) =>
+        {
+            if (!httpRequest.HasFormContentType)
+                return Results.BadRequest(new { error = "Expected multipart/form-data with 'file'." });
+
+            var form = await httpRequest.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            if (file is null || file.Length == 0)
+                return Results.BadRequest(new { error = "No scan file uploaded." });
+
+            var unit = UnitConverter.ParseUnit(form["declaredUnit"].FirstOrDefault(), LengthUnit.Millimeters);
+            var headModel = form["headModel"].FirstOrDefault() ?? "LJ-S640";
+            var presetKey = form["partPresetKey"].FirstOrDefault() ?? "large_plate";
+            var faceId = int.TryParse(form["faceId"].FirstOrDefault(), out var f) ? f : 1;
+            var jobId = form["jobId"].FirstOrDefault();
+            CadReference? cadRef = null;
+            var cadJson = form["cadReferenceJson"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(cadJson))
+            {
+                try { cadRef = JsonSerializer.Deserialize<CadReference>(cadJson); } catch { }
+            }
+
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            var bytes = ms.ToArray();
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var scanId = Path.GetFileNameWithoutExtension(file.FileName);
+            var device = new DeviceIdentity("UPLOAD", Environment.MachineName, ext.TrimStart('.').ToUpperInvariant(), file.FileName);
+
+            try
+            {
+                ScanFrame3D? frame = ext switch
+                {
+                    ".ply" => BuildScanFrame(scanId, device, MeshAndPointCloudParser.ParsePly(bytes, unit), jobId),
+                    ".xyz" or ".asc" or ".pts" => BuildScanFrame(scanId, device, MeshAndPointCloudParser.ParseXyzText(Encoding.UTF8.GetString(bytes), unit), jobId),
+                    ".csv" => BuildScanFrame(scanId, device, MeshAndPointCloudParser.ParseCsvAuto(Encoding.UTF8.GetString(bytes), unit), jobId),
+                    ".stl" => BuildMeshScanFrame(scanId, device, MeshAndPointCloudParser.ParseStl(bytes, unit), jobId),
+                    ".obj" => BuildMeshScanFrame(scanId, device, MeshAndPointCloudParser.ParseObj(Encoding.UTF8.GetString(bytes), unit), jobId),
+                    ".3mf" => BuildMeshScanFrame(scanId, device, MeshAndPointCloudParser.Parse3mf(bytes, unit), jobId),
+                    ".off" => BuildMeshScanFrame(scanId, device, MeshAndPointCloudParser.ParseOff(Encoding.UTF8.GetString(bytes), unit), jobId),
+                    _ => null
+                };
+
+                if (frame is null)
+                    return Results.BadRequest(new { error = $"Scan format '{ext}' is not supported or contained no 3D points." });
+
+                return Results.Ok(engine.AnalyzeScanFrame(frame, headModel, faceId, cadRef, presetKey));
+            }
+            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        app.MapGet("/api/drop/status", (DropWatcherCoordinator drop) => Results.Ok(drop.GetStatus()));
+
+        app.MapPost("/api/drop/start", async (DropStartRequest req, DropWatcherCoordinator drop) =>
+        {
+            var unit = UnitConverter.ParseUnit(req.InputUnit, LengthUnit.Millimeters);
+            await drop.StartAsync(req.Folder, unit, req.HeadModel ?? "LJ-S640");
+            return Results.Ok(drop.GetStatus());
+        });
+
+        app.MapPost("/api/drop/stop", async (DropWatcherCoordinator drop) =>
+        {
+            await drop.StopAsync();
+            return Results.Ok(drop.GetStatus());
         });
 
         app.MapPost("/api/product/parse-csv", async (HttpRequest httpRequest, CadParserService parser, CancellationToken ct) =>
@@ -363,7 +487,26 @@ public sealed class EmbeddedBridgeHost : IAsyncDisposable
         await _app.DisposeAsync();
     }
 
-    private sealed record CadParseRequest(string FileName, string? Content, string? PartPresetKey = "large_plate");
+    private static ScanFrame3D? BuildScanFrame(string id, DeviceIdentity device, MeshAndPointCloudParser.ParsedPointCloud cloud, string? jobId) =>
+        cloud.Points.Count == 0
+            ? null
+            : new ScanFrame3D(id, DateTimeOffset.UtcNow, device, LengthUnit.Millimeters, cloud.Points, cloud.GridWidth, cloud.GridHeight, cloud.FormatDetail, jobId);
+
+    private static ScanFrame3D? BuildMeshScanFrame(string id, DeviceIdentity device, MeshAndPointCloudParser.ParsedMesh mesh, string? jobId) =>
+        mesh.Vertices.Count == 0
+            ? null
+            : new ScanFrame3D(id, DateTimeOffset.UtcNow, device, LengthUnit.Millimeters,
+                mesh.Vertices.Select(v => new PointXYZ(v.X, v.Y, v.Z)).ToList(), null, null, mesh.FormatDetail, jobId);
+
+    private sealed record CadParseRequest(
+        string FileName,
+        string? Content,
+        string? PartPresetKey = "large_plate",
+        string? JobId = null,
+        string? Revision = null,
+        string? DeclaredUnit = "mm");
+
+    private sealed record DropStartRequest(string? Folder = null, string? InputUnit = "mm", string? HeadModel = "LJ-S640");
 }
 
 public sealed class DesktopTelemetryHub

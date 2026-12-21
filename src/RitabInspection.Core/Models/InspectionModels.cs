@@ -62,6 +62,21 @@ public sealed record FramePayload
     [JsonPropertyName("archivePaths")]
     public ArchivePaths? ArchivePaths { get; init; }
 
+    [JsonPropertyName("device")]
+    public RitabInspection.Core.Contracts.DeviceIdentity? Device { get; init; }
+
+    [JsonPropertyName("jobId")]
+    public string? JobId { get; init; }
+
+    [JsonPropertyName("unit")]
+    public string Unit { get; init; } = "mm";
+
+    [JsonPropertyName("pointCount")]
+    public int PointCount { get; init; }
+
+    [JsonPropertyName("stepLevels")]
+    public IReadOnlyList<RitabInspection.Core.Contracts.StepLevelInfo>? StepLevels { get; init; }
+
     [JsonPropertyName("timestampUtc")]
     public DateTimeOffset TimestampUtc { get; init; } = DateTimeOffset.UtcNow;
 }
@@ -81,7 +96,14 @@ public sealed record CadReference(
     [property: JsonPropertyName("extractedFromGeometry")] bool ExtractedFromGeometry,
     [property: JsonPropertyName("pointCount")] int PointCount,
     [property: JsonPropertyName("nominals")] CadNominals Nominals,
-    [property: JsonPropertyName("loadedAtUtc")] DateTimeOffset LoadedAtUtc);
+    [property: JsonPropertyName("loadedAtUtc")] DateTimeOffset LoadedAtUtc,
+    [property: JsonPropertyName("jobId")] string? JobId = null,
+    [property: JsonPropertyName("revision")] string? Revision = null,
+    [property: JsonPropertyName("sha256")] string? Sha256 = null,
+    [property: JsonPropertyName("declaredUnit")] string? DeclaredUnit = "mm",
+    [property: JsonPropertyName("triangleCount")] int TriangleCount = 0,
+    [property: JsonPropertyName("converterUsed")] string? ConverterUsed = null,
+    [property: JsonPropertyName("cachedStlPath")] string? CachedStlPath = null);
 
 public sealed record CsvGridResult(
     [property: JsonPropertyName("gridPreviewWidth")] int GridPreviewWidth,

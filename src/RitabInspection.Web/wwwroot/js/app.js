@@ -98,6 +98,18 @@
     sensorDriverBadge: document.getElementById('sensorDriverBadge'),
     livePanelModeTag: document.getElementById('livePanelModeTag'),
     nativeDllStatus: document.getElementById('nativeDllStatus'),
+    openScadStatus: document.getElementById('openScadStatus'),
+    freeCadStatus: document.getElementById('freeCadStatus'),
+    jobManifestCount: document.getElementById('jobManifestCount'),
+    cadJobIdInput: document.getElementById('cadJobIdInput'),
+    cadRevisionInput: document.getElementById('cadRevisionInput'),
+    cadUnitSelect: document.getElementById('cadUnitSelect'),
+    dropWatchBadge: document.getElementById('dropWatchBadge'),
+    dropFolderInput: document.getElementById('dropFolderInput'),
+    dropWatchToggleBtn: document.getElementById('dropWatchToggleBtn'),
+    dropWatchCount: document.getElementById('dropWatchCount'),
+    cadBarJobMeta: document.getElementById('cadBarJobMeta'),
+    stepLevelsBar: document.getElementById('stepLevelsBar'),
 
     headModelSelect: document.getElementById('headModelSelect'),
     sensorIpInput: document.getElementById('sensorIpInput'),
@@ -315,6 +327,12 @@
     if (cad) {
       el.cadComparisonSummaryBar.classList.remove('hidden');
       el.cadBarFileName.textContent = `${cad.fileName} (${cad.nominals.lengthMm}×${cad.nominals.widthMm}×${cad.nominals.thicknessMm}mm)`;
+      const shortHash = cad.sha256 ? cad.sha256.slice(0, 8) : '--';
+      const triTag = cad.triangleCount > 0 ? ` · ${cad.triangleCount.toLocaleString()} tris` : '';
+      const convTag = cad.converterUsed ? ` · ${cad.converterUsed}` : '';
+      if (el.cadBarJobMeta) {
+        el.cadBarJobMeta.textContent = `Job: ${cad.jobId || '--'} (${cad.revision || 'R0'}) · Unit: ${cad.declaredUnit || 'mm'} · SHA: ${shortHash}${triTag}${convTag}`;
+      }
     } else {
       el.cadComparisonSummaryBar.classList.add('hidden');
     }
@@ -386,13 +404,27 @@
   }
 
   async function parseActualCadFile(file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('partPresetKey', state.partKey);
+    fd.append('jobId', (el.cadJobIdInput?.value || '').trim());
+    fd.append('revision', (el.cadRevisionInput?.value || 'R0').trim());
+    fd.append('declaredUnit', el.cadUnitSelect?.value || 'mm');
+
+    let serverError = null;
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('partPresetKey', state.partKey);
       const res = await fetch(`${getBridgeUrl()}/api/cad/parse`, { method: 'POST', body: fd });
-      if (res.ok) return await res.json();
+      const data = await res.json();
+      if (res.ok) {
+        refreshJobManifestCount();
+        return data;
+      }
+      serverError = data.error || `HTTP ${res.status}`;
     } catch (_) {}
+
+    if (serverError) {
+      throw new Error(serverError);
+    }
 
     // Local fallback when backend is unreachable
     const ext = (file.name.split('.').pop() || 'CAD').toUpperCase();
@@ -564,6 +596,26 @@
     if (ext === 'JSON') {
       const text = await file.text();
       return { meta, payload: JSON.parse(text), rawText: text };
+    }
+
+    if (['PLY', 'XYZ', 'ASC', 'PTS', 'STL', 'OBJ', '3MF', 'OFF', 'CSV'].includes(ext)) {
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('declaredUnit', el.cadUnitSelect?.value || 'mm');
+        fd.append('headModel', state.headModel);
+        fd.append('partPresetKey', state.partKey);
+        fd.append('faceId', el.faceIdSelect.value || '1');
+        fd.append('jobId', (el.cadJobIdInput?.value || '').trim());
+        const activeCad = getActiveCadRef();
+        if (activeCad) fd.append('cadReferenceJson', JSON.stringify(activeCad));
+        const res = await fetch(`${getBridgeUrl()}/api/product/parse-scan`, { method: 'POST', body: fd });
+        if (res.ok) {
+          const payload = await res.json();
+          const summary = { ...payload, downsampledHeightGrid: `[${payload.downsampledHeightGrid?.length || 0}_CELLS]`, downsampledLuminanceGrid: `[${payload.downsampledLuminanceGrid?.length || 0}_CELLS]` };
+          return { meta, payload, rawText: JSON.stringify(summary, null, 2) };
+        }
+      } catch (_) {}
     }
 
     if (ext === 'CSV') {
@@ -1025,6 +1077,13 @@
       el.tifLumPath.textContent = payload.archivePaths.luminanceTiff || el.tifLumPath.textContent;
     }
 
+    if (Array.isArray(payload.stepLevels) && payload.stepLevels.length > 0 && el.stepLevelsBar) {
+      el.stepLevelsBar.classList.remove('hidden');
+      el.stepLevelsBar.textContent = 'Steps (ΔZ mm): ' + payload.stepLevels.map(s => `L${s.levelIndex}=${s.deltaFromBaseMm.toFixed(2)} (${s.pointSharePct}%)`).join(' · ');
+    } else if (el.stepLevelsBar) {
+      el.stepLevelsBar.classList.add('hidden');
+    }
+
     renderViewportCanvas();
     renderCameraCanvas();
     renderProfileCanvas();
@@ -1123,6 +1182,90 @@
   function stopMimicStream() {
     if (state.mimicTimerId) { clearInterval(state.mimicTimerId); state.mimicTimerId = null; }
     el.mimicStreamToggleBtn.textContent = 'Start Loop';
+  }
+
+  function updateDropWatcherUI(dw) {
+    if (!dw || !el.dropWatchBadge) return;
+    const running = Boolean(dw.running);
+    el.dropWatchBadge.textContent = running ? 'WATCHING' : 'STOPPED';
+    el.dropWatchBadge.className = running
+      ? 'text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#0e2d22] text-emerald-300 border border-[#146c43]'
+      : 'text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#1c232e] text-slate-400';
+    el.dropWatchToggleBtn.textContent = running ? 'Stop Watching' : 'Start Watching';
+    if (dw.watchFolder && !el.dropFolderInput.matches(':focus')) el.dropFolderInput.value = dw.watchFolder;
+    el.dropWatchCount.textContent = `${dw.ingestedCount ?? 0} files`;
+    el.dropWatchToggleBtn._running = running;
+  }
+
+  async function refreshCapabilities() {
+    try {
+      const res = await fetch(`${getBridgeUrl()}/api/capabilities`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const cap = await res.json();
+      if (el.openScadStatus) {
+        el.openScadStatus.textContent = cap.openScadAvailable ? 'Detected OK' : 'Not Found';
+        el.openScadStatus.className = cap.openScadAvailable ? 'text-emerald-400' : 'text-amber-300';
+      }
+      if (el.freeCadStatus) {
+        el.freeCadStatus.textContent = cap.freeCadAvailable ? 'Detected OK' : 'STEP BBox Only';
+        el.freeCadStatus.className = cap.freeCadAvailable ? 'text-emerald-400' : 'text-slate-400';
+      }
+      updateDropWatcherUI(cap.dropWatcher);
+      refreshJobManifestCount();
+    } catch (_) {}
+  }
+
+  async function refreshJobManifestCount() {
+    try {
+      const res = await fetch(`${getBridgeUrl()}/api/cad/jobs`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const jobs = await res.json();
+      if (el.jobManifestCount && Array.isArray(jobs)) {
+        el.jobManifestCount.textContent = `${jobs.length} job${jobs.length === 1 ? '' : 's'}`;
+      }
+    } catch (_) {}
+  }
+
+  async function toggleDropWatcher() {
+    const running = Boolean(el.dropWatchToggleBtn._running);
+    try {
+      const endpoint = running ? '/api/drop/stop' : '/api/drop/start';
+      const body = running
+        ? {}
+        : {
+            folder: el.dropFolderInput.value.trim(),
+            inputUnit: el.cadUnitSelect?.value || 'mm',
+            headModel: state.headModel
+          };
+      const res = await fetch(`${getBridgeUrl()}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const dw = await res.json();
+      if (!res.ok) throw new Error(dw.error || `HTTP ${res.status}`);
+      updateDropWatcherUI(dw);
+      appendSdkLog(running ? '[DROP] Stopped watch folder.' : `[DROP] Watching ${dw.watchFolder} (${dw.inputUnit}) for .ply/.csv/.stl/.obj`, running ? 'warn' : 'ok');
+      showToast(running ? 'Drop watcher stopped.' : `Watching ${dw.watchFolder}`);
+      if (!running && !state.wsClient) {
+        el.pollIntervalSelect.value = 'ws';
+        const wsUrl = getBridgeUrl().replace(/^http/i, 'ws') + '/ws/telemetry';
+        try {
+          const ws = new WebSocket(wsUrl);
+          state.wsClient = ws;
+          ws.onmessage = (ev) => {
+            try {
+              const payload = JSON.parse(ev.data);
+              ingestPayload(payload, payload.source || 'FILE_DROP');
+              refreshCapabilities();
+            } catch (_) {}
+          };
+        } catch (_) {}
+      }
+    } catch (err) {
+      showDiagnostic(`Drop watcher error: ${err.message}`);
+      appendSdkLog(`[DROP] Error: ${err.message}`, 'err');
+    }
   }
 
   async function syncBackendStatus() {
@@ -1378,7 +1521,7 @@
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    const isCadExt = ['step', 'stp', 'stl', 'igs', 'iges', 'dxf'].includes(ext);
+    const isCadExt = ['step', 'stp', 'stl', 'obj', '3mf', 'off', 'dxf', 'gltf', 'glb', 'ply', 'xyz', 'asc', 'pts', 'scad', 'igs', 'iges', 'brep'].includes(ext);
     if (isCadExt) handleCadUploadForMode(state.opMode, file);
     else if (state.opMode === 'mimic') handleMimicProductUpload(file);
     else if (state.opMode === 'simulation') handleSimProductUpload(file);
@@ -1386,7 +1529,14 @@
   });
 
   async function handleCadUploadForMode(targetMode, file) {
-    const cad = await parseActualCadFile(file);
+    let cad;
+    try {
+      cad = await parseActualCadFile(file);
+    } catch (err) {
+      showDiagnostic(`CAD load failed (${file.name}): ${err.message}`);
+      appendSdkLog(`[${targetMode.toUpperCase()}] CAD error (${file.name}): ${err.message}`, 'err');
+      return;
+    }
     state.cadReference[targetMode] = cad;
     const geomTag = cad.extractedFromGeometry
       ? `CAD: ${cad.nominals.lengthMm}×${cad.nominals.widthMm}×${cad.nominals.thicknessMm}mm`
@@ -1465,6 +1615,7 @@
   el.pullLatestFrameBtn.addEventListener('click', () => fetchLatestFrameHttp(true));
   el.clearFrameBtn.addEventListener('click', clearCurrentFrame);
   el.sensorDriverSelect.addEventListener('change', (e) => switchSensorDriverMode(e.target.value));
+  if (el.dropWatchToggleBtn) el.dropWatchToggleBtn.addEventListener('click', toggleDropWatcher);
 
   document.querySelectorAll('.op-mode-btn').forEach(btn => {
     btn.addEventListener('click', () => switchOperationalMode(btn.getAttribute('data-op-mode')));
@@ -1768,4 +1919,5 @@
   renderCameraCanvas();
   renderProfileCanvas();
   syncBackendStatus();
+  refreshCapabilities();
 })();
