@@ -1,0 +1,82 @@
+<Window x:Class="RitabInspection.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="RiTAB GmbH — LJ-S8000 3D Vision QC Inspection Station"
+        Width="1440"
+        Height="900"
+        MinWidth="1024"
+        MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
+        Background="#0B0E14">
+
+  <DockPanel LastChildFill="True">
+
+    <!-- NATIVE DESKTOP MENU BAR -->
+    <Menu DockPanel.Dock="Top" Background="#161C26" Foreground="#E5E9F0" BorderBrush="#242C38" BorderThickness="0,0,0,1" Padding="4,1">
+      <MenuItem Header="_Station" Foreground="#E5E9F0">
+        <MenuItem Header="_Connect Sensor Bridge" Click="MenuConnect_Click" Foreground="#111827" />
+        <MenuItem Header="_Trigger Snapshot" InputGestureText="F9" Click="MenuTrigger_Click" Foreground="#111827" />
+        <Separator />
+        <MenuItem Header="Driver: _Simulated (No Hardware)" Click="MenuDriverSimulated_Click" Foreground="#111827" />
+        <MenuItem Header="Driver: _DirectLan (LJS8_IF.dll)" Click="MenuDriverDirectLan_Click" Foreground="#111827" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="MenuExit_Click" Foreground="#111827" />
+      </MenuItem>
+
+      <MenuItem Header="_Data" Foreground="#E5E9F0">
+        <MenuItem Header="_Open Scan Archive Folder" Click="MenuOpenArchive_Click" Foreground="#111827" />
+        <MenuItem Header="_Export QC Report (JSON)" Click="MenuExportReport_Click" Foreground="#111827" />
+        <Separator />
+        <MenuItem Header="_Reload Dashboard" InputGestureText="F5" Click="MenuReload_Click" Foreground="#111827" />
+      </MenuItem>
+
+      <MenuItem Header="_View" Foreground="#E5E9F0">
+        <MenuItem Header="_Live Mode" Click="MenuModeLive_Click" Foreground="#111827" />
+        <MenuItem Header="_Mimic Mode" Click="MenuModeMimic_Click" Foreground="#111827" />
+        <MenuItem Header="_Simulation Mode" Click="MenuModeSim_Click" Foreground="#111827" />
+        <Separator />
+        <MenuItem Header="Toggle _Fullscreen" InputGestureText="F11" Click="MenuFullscreen_Click" Foreground="#111827" />
+        <MenuItem Header="Developer _Tools" InputGestureText="F12" Click="MenuDevTools_Click" Foreground="#111827" />
+      </MenuItem>
+
+      <MenuItem Header="_Help" Foreground="#E5E9F0">
+        <MenuItem Header="_About RiTAB Inspection Station" Click="MenuAbout_Click" Foreground="#111827" />
+      </MenuItem>
+    </Menu>
+
+    <!-- NATIVE DESKTOP STATUS BAR -->
+    <Border DockPanel.Dock="Bottom" Background="#131820" BorderBrush="#242C38" BorderThickness="0,1,0,0" Height="26" Padding="6,0">
+      <Grid VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="StatusModeBadge" Background="#D97706" CornerRadius="2" Padding="6,1" Margin="0,0,10,0">
+            <TextBlock x:Name="StatusModeText" Text="SIMULATED" Foreground="White" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
+          </Border>
+          <TextBlock x:Name="StatusHeadText" Text="HEAD: LJ-S640" Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11" Margin="0,0,14,0" VerticalAlignment="Center" />
+          <TextBlock x:Name="StatusConnText" Text="SENSOR: offline" Foreground="#94A3B8" FontFamily="Consolas" FontSize="11" Margin="0,0,14,0" VerticalAlignment="Center" />
+          <TextBlock x:Name="StatusDllText" Text="DLL: checking..." Foreground="#94A3B8" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <TextBlock x:Name="StatusBridgeText" Grid.Column="2" Text="Bridge: starting..." Foreground="#94A3B8" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- MAIN WEBVIEW2 HOST -->
+    <Grid Background="#0B0E14">
+      <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#0B0E14" Visibility="Hidden" />
+
+      <StackPanel x:Name="LoadingOverlay" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <TextBlock Text="RiTAB LJ-S8000 Inspection Station" Foreground="#E5E9F0" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock x:Name="LoadingStatusText" Text="Starting embedded .NET 8 bridge..." Foreground="#94A3B8" FontFamily="Consolas" FontSize="12" HorizontalAlignment="Center" Margin="0,8,0,0" />
+      </StackPanel>
+    </Grid>
+
+  </DockPanel>
+</Window>

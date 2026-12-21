@@ -43,13 +43,17 @@ RitabInspection.sln
 
 ## Quick Start
 
+### Desktop App (Windows WPF + WebView2 `.exe` — Recommended)
 ```powershell
-dotnet restore
-dotnet build
-dotnet test
+dotnet run --project src/RitabInspection.Desktop
+```
+Or in Visual Studio, right-click **`RitabInspection.Desktop`** → **Set as Startup Project** → press **`F5`**.
+It launches a native Windows window (menu bar, status bar, shortcuts `F5`/`F9`/`F11`/`F12`) with the ASP.NET Core bridge running invisibly inside the same process.
+
+### Web Host (Browser)
+```powershell
 dotnet run --project src/RitabInspection.Web
 ```
-
 Then open **http://localhost:5080** in your browser.
 
 ## Switching to Real KEYENCE Hardware (`DirectLan`)
