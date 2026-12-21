@@ -1,0 +1,19 @@
+## .NET build outputs
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.log
+.vs/
+.vscode/
+publish/
+
+## Runtime scan outputs
+scans/
+*.tif
+*.tiff
+
+## OS artifacts
+Thumbs.db
+.DS_Store
